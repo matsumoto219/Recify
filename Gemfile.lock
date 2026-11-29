@@ -596,7 +596,7 @@ DEPENDENCIES
   ruby-vips (~> 2.3)
   selenium-webdriver
   sentry-rails (~> 7.3)
-  sentry-ruby (~> 7.2)
+  sentry-ruby (~> 7.3)
   solid_cable
   solid_cache
   solid_queue
