@@ -1,4 +1,5 @@
 require "webmock/rspec"
+require_relative "system_test_chrome_reset"
 require_relative "system_test_webdriver_client"
 
 module SystemTestHelpers
