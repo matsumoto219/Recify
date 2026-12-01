@@ -213,6 +213,46 @@ RSpec.describe "管理画面の高リスク操作", type: :system do
     JAVASCRIPT
   end
 
+  it "別タブで変更・resetした通知上限を次のページ描画から使用する" do
+    admin = create_system_test_user(admin: true, theme_preference: "light")
+    sign_in_through_browser(admin)
+    passkey = create_fake_client_passkey(admin)
+    setting_path = admin_system_setting_path("ui.notice_surface_max_visible")
+    settings_tab = page.open_new_window
+    within_window(settings_tab) do
+      reauthenticate_through_browser(passkey: passkey, return_to: setting_path)
+      expect(page).to have_field("value", with: "5")
+      expect(page).to have_no_field("confirm")
+      fill_in "value", with: "1", fill_options: { clear: :backspace }
+      fill_in "reason", with: "通知を1件ずつ表示する"
+      click_button I18n.t("admin.system_settings.show.update.submit")
+      expect(page).to have_content(I18n.t("admin.system_settings.messages.updated"))
+      expect(page).to have_css("#flash[data-notice-surface-max-visible='1']", visible: :all)
+    end
+
+    expect(page).to have_css("#flash[data-notice-surface-max-visible='5']", visible: :all)
+    find("a[href='#{settings_path}']", match: :first).click
+    expect(page).to have_current_path(settings_path)
+    expect(page).to have_css("#flash[data-notice-surface-max-visible='1']", visible: :all)
+    page.go_back
+    expect(page).to have_current_path(receipts_path, ignore_query: true)
+    expect(page).to have_css("#flash[data-notice-surface-max-visible='5']", visible: :all)
+    page.go_forward
+    expect(page).to have_current_path(settings_path)
+    expect(page).to have_css("#flash[data-notice-surface-max-visible='1']", visible: :all)
+
+    within_window(settings_tab) do
+      fill_in "reason", with: "通知件数を既定値に戻す"
+      click_button I18n.t("admin.system_settings.show.update.reset")
+      expect(page).to have_content(I18n.t("admin.system_settings.messages.reset"))
+      expect(page).to have_field("value", with: "5")
+    end
+    expect(page).to have_css("#flash[data-notice-surface-max-visible='1']", visible: :all)
+    page.refresh
+    expect(page).to have_css("#flash[data-notice-surface-max-visible='5']", visible: :all)
+    expect_browser_console_clean
+  end
+
   it "desktop lightで金額診断の保存容量を本人確認・理由・確認付きで変更し、既定値へ戻す" do
     admin = create_system_test_user(admin: true, theme_preference: "light")
     sign_in_through_browser(admin)

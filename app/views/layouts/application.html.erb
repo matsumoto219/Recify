@@ -41,9 +41,9 @@
 
     <div
       id="flash"
-      class="fixed top-4 md:top-20 left-1/2 -translate-x-1/2 md:left-auto md:right-4 md:translate-x-0 z-[9999] flex flex-col gap-3 pointer-events-none w-full max-w-[calc(100%-2rem)] md:max-w-sm"
+      class="fixed top-4 md:top-20 left-1/2 -translate-x-1/2 md:left-auto md:right-4 md:translate-x-0 z-[9999] flex flex-col gap-3 pointer-events-none w-full max-w-[calc(100%-2rem)] md:max-w-sm max-h-[calc(100dvh-2rem)] md:max-h-[calc(100dvh-6rem)] overflow-y-auto overflow-x-hidden overscroll-y-contain"
       data-notice-surface-container
-      data-notice-surface-max-visible="5">
+      data-notice-surface-max-visible="<%= notice_surface_max_visible %>">
       <%= render "shared/ui/feedback/flash" %>
       <%# 非同期broadcast済みjobとの互換性を保つ共通stackの受付口 %>
       <div id="toast-stream" class="contents"></div>

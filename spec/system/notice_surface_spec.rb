@@ -391,4 +391,53 @@ RSpec.describe "通知サーフェスの実Chrome回帰", type: :system do
   ensure
     page.driver.browser.execute_cdp("Emulation.clearDeviceMetricsOverride")
   end
+
+  it "390pxで設定した上限まで長文通知を保持し、末尾の閉じるボタンを操作できる", :mobile do
+    setting = create(:system_setting, key: "ui.notice_surface_max_visible", value: SystemSettings.stored_value(1))
+    page.driver.browser.execute_cdp(
+      "Emulation.setDeviceMetricsOverride",
+      width: 390,
+      height: 844,
+      deviceScaleFactor: 1,
+      mobile: true
+    )
+    sign_in_through_browser(create_system_test_user(theme_preference: "dark"))
+    expect(page).to have_css("#flash[data-notice-surface-max-visible='1']", visible: :all)
+    expect(page).to have_css("#flash > [role='status']")
+    append_notice(target: "toast-stream", message: "追加通知", surface_id: "first-toast")
+    expect(page).to have_no_css("#flash > [role='status']")
+    expect(page).to have_css("#first-toast")
+
+    setting.update!(value: SystemSettings.stored_value(10))
+    page.refresh
+    11.times do |index|
+      append_notice(
+        target: "toast-stream",
+        message: "長い通知の表示を確認します。" * 12,
+        dismissible: true,
+        surface_id: "long-toast-#{index}"
+      )
+    end
+
+    expect(page).to have_css("#toast-stream [role='status'][aria-live='polite']", count: 10)
+    expect(page).to have_no_css("#long-toast-0", visible: :all)
+    expect(page.evaluate_script("document.documentElement.scrollWidth")).to eq(390)
+    find("#long-toast-9 button").send_keys(:tab)
+    expect(page).to have_css("#long-toast-10 button:focus")
+    close_reachable = page.evaluate_script(<<~JAVASCRIPT)
+      (() => {
+        const button = document.activeElement
+        const rect = button.getBoundingClientRect()
+        return document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === button
+      })()
+    JAVASCRIPT
+    expect(close_reachable).to be(true)
+    find("#long-toast-10 button").send_keys(:enter)
+    expect(page).to have_no_css("#long-toast-10", visible: :all)
+    find("#long-toast-9 button").click
+    expect(page).to have_no_css("#long-toast-9", visible: :all)
+    expect_browser_console_clean
+  ensure
+    page.driver.browser.execute_cdp("Emulation.clearDeviceMetricsOverride")
+  end
 end

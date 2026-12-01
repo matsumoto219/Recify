@@ -17,6 +17,7 @@ RSpec.describe SystemSettings do
         'ui.maintenance_notice_enabled',
         'ui.maintenance_notice_title',
         'ui.maintenance_notice_body',
+        'ui.notice_surface_max_visible',
         'maintenance.mode',
         'maintenance.title',
         'maintenance.body',
@@ -2208,6 +2209,35 @@ RSpec.describe SystemSettings do
         max: 20,
         default: 3
       )
+    end
+
+    it '共通通知欄の表示上限は既定5件のlow risk設定として扱う' do
+      expect(described_class.definition_for('ui.notice_surface_max_visible')).to have_attributes(
+        category: 'ui_notice',
+        value_type: 'integer',
+        editable: true,
+        risk_level: 'low',
+        min: 1,
+        max: 10,
+        default: 5
+      )
+    end
+
+    it '共通通知欄の表示上限は1〜10の整数のみを受け付ける' do
+      key = 'ui.notice_surface_max_visible'
+
+      aggregate_failures do
+        %w[1 5 10].each do |value|
+          expect(described_class.cast_update_value(key, value)).to eq(value.to_i)
+        end
+        [ '', '5junk', 1.5, [], {} ].each do |value|
+          expect { described_class.cast_update_value(key, value) }.to raise_error(SystemSettings::ValidationError, 'invalid_integer')
+        end
+        [ -1, 0 ].each do |value|
+          expect { described_class.cast_update_value(key, value) }.to raise_error(SystemSettings::ValidationError, 'below_min')
+        end
+        expect { described_class.cast_update_value(key, 11) }.to raise_error(SystemSettings::ValidationError, 'above_max')
+      end
     end
 
     it 'stringのmaxを検証する' do
