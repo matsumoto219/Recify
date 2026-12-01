@@ -119,6 +119,16 @@ module SystemSettings
         max: 1000
       ),
       Definition.new(
+        key: "ui.notice_surface_max_visible",
+        category: "ui_notice",
+        value_type: "integer",
+        default: 5,
+        editable: true,
+        risk_level: "low",
+        min: 1,
+        max: 10
+      ),
+      Definition.new(
         key: "maintenance.mode",
         category: "maintenance",
         value_type: "enum",

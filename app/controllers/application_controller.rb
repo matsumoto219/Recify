@@ -82,7 +82,7 @@ class ApplicationController < ActionController::Base
     end
   end
 
-  helper_method :maintenance_notice_enabled?, :maintenance_notice_title, :maintenance_notice_body,
+  helper_method :notice_surface_max_visible, :maintenance_notice_enabled?, :maintenance_notice_title, :maintenance_notice_body,
                 :maintenance_mode_login_restricted?, :maintenance_mode_title, :maintenance_mode_body,
                 :public_layout_page?, :public_header_page?
 
@@ -267,6 +267,17 @@ class ApplicationController < ActionController::Base
 
   def touch_current_user_session
     UserSessions.touch_current(user: current_user, request: request, session: session)
+  end
+
+  def notice_surface_max_visible
+    key = "ui.notice_surface_max_visible"
+    @notice_surface_max_visible ||= begin
+      SystemSettings.values_for([ key ]).fetch(key)
+    rescue SystemSettings::ValidationError => e
+      raise unless %w[invalid_integer below_min above_max].include?(e.message)
+
+      SystemSettings.definition_for(key).default
+    end
   end
 
   def maintenance_notice_enabled?

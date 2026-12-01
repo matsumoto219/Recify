@@ -118,6 +118,51 @@ RSpec.describe 'Admin system settings', type: :request do
     end
   end
 
+  describe '共通通知欄の表示上限' do
+    let(:key) { 'ui.notice_surface_max_visible' }
+    let(:admin) { create(:user, :admin) }
+
+    before do
+      sign_in admin
+      reauthenticate_admin_with_passkey!(admin)
+    end
+
+    it '実キーと適用時点を表示し、追加確認なしで更新・resetを監査する' do
+      get admin_system_setting_path(key)
+
+      document = Nokogiri::HTML(response.body)
+      aggregate_failures do
+        expect(response).to have_http_status(:success)
+        expect(document.at_css('h2.section-header-title')&.text&.strip).to eq(key)
+        expect(document.at_css('p.token-bg-warning-soft')&.text).to include('同時表示', '次のページ表示')
+        expect(document.at_css('input[name="confirm"]')).to be_nil
+      end
+
+      patch admin_system_setting_path(key), params: { value: '10', reason: 'increase visible notices' }
+      expect(response).to redirect_to(admin_system_setting_path(key))
+      expect(SystemSettings.value_for(key)).to eq(10)
+      expect(AuditLog.last).to have_attributes(action: 'system_settings.update', outcome: 'succeeded', target_uid: key)
+
+      patch admin_system_setting_reset_path(key), params: { reason: 'restore visible notice limit' }
+      expect(response).to redirect_to(admin_system_setting_path(key))
+      expect(SystemSetting.find_by(key: key)).to be_nil
+      expect(SystemSettings.value_for(key)).to eq(5)
+      expect(AuditLog.last).to have_attributes(action: 'system_settings.reset', outcome: 'succeeded', target_uid: key)
+    end
+
+    it '範囲外の更新を拒否して保存済み上限を維持する' do
+      setting = create(:system_setting, key: key, value: SystemSettings.stored_value(1), updated_by_user: admin)
+
+      patch admin_system_setting_path(key), params: { value: '11', reason: 'increase visible notices' }
+
+      aggregate_failures do
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(setting.reload.value).to eq('value' => 1)
+        expect(AuditLog.last).to have_attributes(action: 'system_settings.update', outcome: 'failed', error_code: 'above_max')
+      end
+    end
+  end
+
   describe 'AI reasoning effort設定' do
     {
       'external_services.ai.reasoning_effort' => { default: 'low', completion_mode: 'OFF' },
