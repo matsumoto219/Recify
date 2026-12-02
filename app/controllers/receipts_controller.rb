@@ -44,6 +44,10 @@ class ReceiptsController < ApplicationController
     preload_receipt_index_associations
     assign_receipts_index_summary(receipts_scope)
     assign_receipt_index_count_summary
+    if realtime_search_request?
+      no_store
+      render :index, layout: false
+    end
   end
 
   def processing_cards

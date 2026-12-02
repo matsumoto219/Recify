@@ -274,7 +274,7 @@ export default class extends Controller {
       this.indexRefreshTimer = null
       if (!this.connected) return
 
-      Turbo.visit(window.location.href, { action: 'replace' })
+      this.dispatch('refresh-index')
     }, 0)
   }
 

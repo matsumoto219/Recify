@@ -347,6 +347,20 @@ RSpec.describe 'Receipts', type: :request do
       end
     end
 
+    it '一覧の部分更新では共通通知欄を描画しない' do
+      get receipts_path(q: my_receipt.store_name), headers: { 'X-Recify-Search' => 'realtime' }
+
+      document = Nokogiri::HTML(response.body)
+      aggregate_failures do
+        expect(response.headers['Cache-Control']).to include('no-store')
+        expect(document.at_css('#receipts-results')).to be_present
+        expect(document.at_css('#receipts-page-header')).to be_present
+        expect(document.at_css('#receipts-summary')).to be_present
+        expect(document.at_css('#receipt-index-controls')).to be_present
+        expect(document.at_css('#flash')).to be_nil
+      end
+    end
+
     it '非検索の1ページ目ではcreate prepend専用streamも購読する' do
       get receipts_path
 

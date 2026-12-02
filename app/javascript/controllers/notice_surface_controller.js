@@ -1,11 +1,21 @@
 import { Controller } from '@hotwired/stimulus'
 
+// setTimeout の上限は符号付き32bit整数。部分一致や指数表記は受け付けない。
+const MAX_TIMER_DELAY = 2147483647
+
+function positiveInteger (value, maximum, fallback) {
+  if (!/^[1-9]\d{0,9}$/.test(value)) return fallback
+
+  const number = Number(value)
+  return number <= maximum ? number : fallback
+}
+
 // Connects to data-controller="notice-surface"
 export default class extends Controller {
   static values = {
     animation: String,
     autoDismiss: Boolean,
-    autoDismissDelay: Number,
+    autoDismissDelay: String,
     removeBeforeCache: Boolean
   }
 
@@ -14,64 +24,69 @@ export default class extends Controller {
   }
 
   connect () {
+    if (this.closing) {
+      this.element.remove()
+      return
+    }
+
+    const container = this.element.closest('[data-notice-surface-container]')
+    if (container) this.enforceContainerLimit(container)
+    if (!this.element.isConnected) return
+
     if (this.removeBeforeCacheValue) {
       document.addEventListener('turbo:before-cache', this.handleBeforeCache)
     }
 
-    if (this.element.dataset.noticeInitialized !== 'true') {
-      this.element.dataset.noticeInitialized = 'true'
-
-      this.enforceContainerLimit()
-      if (!this.element.isConnected) return
-
-      requestAnimationFrame(() => {
-        if (this.animationValue === 'slide_right') {
-          this.element.classList.remove('opacity-0', 'translate-x-full')
-        } else if (this.animationValue === 'slide_down') {
-          this.element.classList.remove('opacity-0', '-translate-y-4')
-        } else {
-          this.element.classList.remove('opacity-0')
-        }
-      })
-    }
-
-    if (this.closing) {
-      this.scheduleRemoval()
-      return
+    if (this.element.classList.contains('opacity-0')) {
+      if (this.prefersReducedMotion()) {
+        this.reveal()
+      } else {
+        this.enterFrame = requestAnimationFrame(() => {
+          this.enterFrame = null
+          this.reveal()
+        })
+      }
     }
 
     this.startAutoDismissTimer()
   }
 
+  reveal () {
+    this.element.classList.remove('opacity-0')
+    if (this.animationValue === 'slide_right') this.element.classList.remove('translate-x-full')
+    if (this.animationValue === 'slide_down') this.element.classList.remove('-translate-y-4')
+  }
+
   close () {
     if (!this.element.isConnected || this.closing) return
 
-    this.clearTimers()
+    this.clearCallbacks()
     this.closing = true
+    if (this.prefersReducedMotion()) {
+      this.element.remove()
+      return
+    }
+
     this.element.classList.add('opacity-0', '-translate-y-2')
-    this.scheduleRemoval()
+    this.removeTimeout = setTimeout(() => this.element.remove(), 250)
   }
 
   disconnect () {
-    if (this.removeBeforeCacheValue) {
-      document.removeEventListener('turbo:before-cache', this.handleBeforeCache)
-    }
-
-    this.clearTimers()
+    document.removeEventListener('turbo:before-cache', this.handleBeforeCache)
+    this.clearCallbacks()
   }
 
   handleBeforeCache () {
-    this.clearTimers()
+    this.clearCallbacks()
     this.element.remove()
   }
 
-  enforceContainerLimit () {
-    const container = this.element.closest('[data-notice-surface-container]')
-    if (!container) return
+  prefersReducedMotion () {
+    return this.element.closest('[data-notice-surface-container]') && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  }
 
-    const maxVisible = Number.parseInt(container.dataset.noticeSurfaceMaxVisible || '', 10)
-    if (!Number.isInteger(maxVisible) || maxVisible <= 0) return
-
+  enforceContainerLimit (container) {
+    const maxVisible = positiveInteger(container.dataset.noticeSurfaceMaxVisible, 10, 5)
     const notices = Array.from(container.querySelectorAll('[data-controller~="notice-surface"]')).filter((notice) => (
       notice.closest('[data-notice-surface-container]') === container
     ))
@@ -82,40 +97,21 @@ export default class extends Controller {
   }
 
   startAutoDismissTimer () {
-    if (!this.autoDismissValue || this.dismissTimeout || this.removeTimeout) return
+    if (!this.autoDismissValue) return
 
-    const delay = this.autoDismissDelayValue > 0 ? this.autoDismissDelayValue : 4000
+    const delay = positiveInteger(this.autoDismissDelayValue, MAX_TIMER_DELAY, 4000)
     this.dismissDeadline ||= performance.now() + delay
     const remaining = Math.max(this.dismissDeadline - performance.now(), 0)
 
-    this.dismissTimeout = setTimeout(() => {
-      this.dismissTimeout = null
-      if (!this.element.isConnected) return
-
-      this.closing = true
-      this.element.classList.add('opacity-0', '-translate-y-2')
-      this.scheduleRemoval()
-    }, remaining)
+    this.dismissTimeout = setTimeout(() => this.close(), remaining)
   }
 
-  scheduleRemoval () {
-    if (this.removeTimeout) return
-
-    this.removeTimeout = setTimeout(() => {
-      this.removeTimeout = null
-      this.element.remove()
-    }, 250)
-  }
-
-  clearTimers () {
-    if (this.dismissTimeout) {
-      clearTimeout(this.dismissTimeout)
-      this.dismissTimeout = null
+  clearCallbacks () {
+    if (this.enterFrame != null) {
+      cancelAnimationFrame(this.enterFrame)
+      this.enterFrame = null
     }
-
-    if (this.removeTimeout) {
-      clearTimeout(this.removeTimeout)
-      this.removeTimeout = null
-    }
+    clearTimeout(this.dismissTimeout)
+    clearTimeout(this.removeTimeout)
   }
 }

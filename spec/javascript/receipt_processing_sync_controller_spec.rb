@@ -127,12 +127,28 @@ RSpec.describe "Receipt processing sync Stimulus controller" do
     end
   end
 
-  it "refreshes scoped or sorted results only when a terminal card arrives" do
-    aggregate_failures do
-      expect(source).to include("refreshOnTerminal: { type: Boolean, default: false }")
-      expect(source).to include("incomingCard.dataset.receiptCardTerminal !== 'true'")
-      expect(source).to include("this.queueIndexRefresh()")
-      expect(source).to include("Turbo.visit(window.location.href, { action: 'replace' })")
-    end
+  it "requests an index refresh only for a terminal card in a scoped or sorted list" do
+    result = run_controller_script(<<~JAVASCRIPT)
+      globalThis.document = { getElementById: () => null }
+      const controller = Object.create(ReceiptProcessingSyncController.prototype)
+      const refreshed = []
+      for (const scoped of [false, true]) {
+        controller.refreshOnTerminalValue = scoped
+        for (const terminal of [false, true]) {
+          const card = { dataset: { receiptCardTerminal: String(terminal) } }
+          controller.queueIndexRefresh = () => refreshed.push([scoped, terminal])
+          controller.handleBeforeStreamRender({
+            target: {
+              getAttribute: () => 'receipt_example',
+              querySelector: () => ({ content: { firstElementChild: card } })
+            },
+            preventDefault: () => {}
+          })
+        }
+      }
+      process.stdout.write(JSON.stringify(refreshed))
+    JAVASCRIPT
+
+    expect(result).to eq([ [ true, true ] ])
   end
 end

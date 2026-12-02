@@ -315,6 +315,34 @@ RSpec.describe "通知サーフェスの実Chrome回帰", type: :system do
     end
   end
 
+  it "動きを減らす設定では共通通知のtransitionだけを省き、focus中も自動で閉じる" do
+    page.driver.browser.execute_cdp(
+      "Emulation.setEmulatedMedia",
+      features: [ { name: "prefers-reduced-motion", value: "reduce" } ]
+    )
+    sign_in_through_browser(create_system_test_user(theme_preference: "light"))
+    append_notice(
+      target: "toast-stream",
+      notice_type: :notice,
+      message: "表示期限のある通知",
+      dismissible: true,
+      animated: true,
+      auto_dismiss: true,
+      auto_dismiss_delay: 1500,
+      surface_id: "reduced-motion-toast"
+    )
+
+    notice = find("#reduced-motion-toast[role='status'][aria-live='polite']")
+    notice.hover
+    page.execute_script("arguments[0].focus()", notice.find("button"))
+    expect(page).to have_css("#reduced-motion-toast button:focus")
+    expect(notice.style("transition-property")).to include("transition-property" => "none")
+    expect(page).to have_no_css("#reduced-motion-toast", visible: :all)
+    expect_browser_console_clean
+  ensure
+    page.driver.browser.execute_cdp("Emulation.setEmulatedMedia", features: [])
+  end
+
   it "実Turbo遷移とcache復帰で古いtoastを復活させない" do
     sign_in_through_browser(create_system_test_user)
     append_notice(
@@ -330,6 +358,11 @@ RSpec.describe "通知サーフェスの実Chrome回帰", type: :system do
     page.go_back
     expect(page).to have_current_path(receipts_path, ignore_query: true)
 
+    expect(page).to have_no_css("#turbo-cache-toast", visible: :all)
+    page.go_forward
+    expect(page).to have_current_path(settings_path, ignore_query: true)
+    expect(page).to have_no_css("#turbo-cache-toast", visible: :all)
+    page.refresh
     expect(page).to have_no_css("#turbo-cache-toast", visible: :all)
     expect_browser_console_clean
   end

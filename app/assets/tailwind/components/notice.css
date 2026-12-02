@@ -20,6 +20,12 @@
   color: var(--text-base);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  [data-notice-surface-container] .notice-surface {
+    transition: none;
+  }
+}
+
 /* Success notice */
 .notice-surface-success {
   border-color: color-mix(in srgb, var(--state-success) 20%, transparent);
