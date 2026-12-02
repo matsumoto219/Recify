@@ -69,6 +69,7 @@ RSpec.describe "レシート一覧の実Chrome検索と並び替え", type: :sys
     search_input.set("コーヒー")
 
     expect(page).to have_current_path(receipts_path(q: "コーヒー"))
+    expect(page).to have_css("#receipts-results[data-receipt-processing-sync-refresh-on-terminal-value='true']")
     expect(page).to have_css(
       "#receipts-list-grid [data-receipt-card-public-id='#{matching_receipt.public_id}']"
     )
@@ -86,10 +87,12 @@ RSpec.describe "レシート一覧の実Chrome検索と並び替え", type: :sys
       "#receipts-list-grid [data-receipt-card-public-id='#{other_receipt.public_id}']"
     )
     expect(page).to have_current_path(receipts_path(q: "コーヒー"))
+    expect(page).to have_css("#receipts-results[data-receipt-processing-sync-refresh-on-terminal-value='true']")
 
     search_input.set("")
 
     expect(page).to have_current_path(receipts_path)
+    expect(page).to have_css("#receipts-results[data-receipt-processing-sync-refresh-on-terminal-value='false']")
     expect(page).to have_no_css("#search-error-toast")
     expect(receipt_card_ids).to contain_exactly(matching_receipt.public_id, other_receipt.public_id)
     expect_only_invalid_search_response_in_browser_console

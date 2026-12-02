@@ -295,6 +295,8 @@ export default class extends Controller {
         return
       }
 
+      const refreshOnTerminal = newResults.dataset.receiptProcessingSyncRefreshOnTerminalValue === 'true'
+      results.dataset.receiptProcessingSyncRefreshOnTerminalValue = String(refreshOnTerminal)
       results.innerHTML = newResults.innerHTML
 
       if (pageHeader && newPageHeader) {
