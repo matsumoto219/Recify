@@ -104,8 +104,10 @@ RSpec.describe "レシート処理カードの実Chrome同期", type: :system do
     receipt, = create_processing_fixture(user)
     sign_in_through_browser(user)
     visit receipts_path(q: listed.store_name, sort: "amount_desc")
-    stream = Turbo::StreamsChannel.signed_stream_name([ user, :receipts ])
-    expect(page).to have_css(%(turbo-cable-stream-source[signed-stream-name="#{stream}"][connected]), visible: :all)
+    %i[receipts receipt_processing_toasts].each do |name|
+      stream = Turbo::StreamsChannel.signed_stream_name([ user, name ])
+      expect(page).to have_css(%(turbo-cable-stream-source[signed-stream-name="#{stream}"][connected]), visible: :all)
+    end
     expect(page).to have_no_css(processing_card_selector(receipt))
 
     # 独立したbroadcast jobは、カードより先に完了通知が届く場合もある。

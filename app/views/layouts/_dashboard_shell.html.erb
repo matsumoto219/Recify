@@ -1,3 +1,5 @@
+<%= turbo_stream_from [current_user, :receipt_processing_toasts] if receipt_processing_toast_page? %>
+
 <div class="relative isolate flex min-h-screen token-bg-page">
   <%= render "shared/ui/layout/ambient_background" %>
 

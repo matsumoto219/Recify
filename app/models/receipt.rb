@@ -997,7 +997,7 @@ class Receipt < ApplicationRecord
       end
 
     broadcast_append_later_to(
-      [ user, :receipts ],
+      [ user, :receipt_processing_toasts ],
       target: "toast-stream",
       partial: "shared/ui/feedback/toast_notice",
       locals: {
