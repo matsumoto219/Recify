@@ -2,6 +2,8 @@ require "rails_helper"
 require_relative "../support/system_test_helpers"
 
 RSpec.describe "レシート処理カードの実Chrome同期", type: :system do
+  include ActiveJob::TestHelper
+
   def sign_in_through_browser(user)
     visit new_user_session_path
     fill_in "user_email", with: user.email
@@ -94,6 +96,67 @@ RSpec.describe "レシート処理カードの実Chrome同期", type: :system do
       ocr_started_at: Time.current
     )
     [ receipt, run ]
+  end
+
+  it "完了通知の表示を保ったまま検索一覧の件数と金額順を更新する" do
+    user = create_system_test_user(push_notification_enabled: true)
+    listed = create(:receipt, :completed, user:, store_name: "検索対象店", total_amount: 100)
+    receipt, = create_processing_fixture(user)
+    sign_in_through_browser(user)
+    visit receipts_path(q: listed.store_name, sort: "amount_desc")
+    stream = Turbo::StreamsChannel.signed_stream_name([ user, :receipts ])
+    expect(page).to have_css(%(turbo-cable-stream-source[signed-stream-name="#{stream}"][connected]), visible: :all)
+    expect(page).to have_no_css(processing_card_selector(receipt))
+
+    # 独立したbroadcast jobは、カードより先に完了通知が届く場合もある。
+    clear_enqueued_jobs
+    perform_enqueued_jobs(only: ->(job) { job.is_a?(Turbo::Streams::ActionBroadcastJob) && job.arguments.last[:target] == "toast-stream" }) do
+      receipt.update!(status: "completed", store_name: listed.store_name, total_amount: 200)
+    end
+    message = I18n.t("flash.receipts.analysis_completed")
+    toast = find("#toast-stream .notice-surface", text: message)
+
+    perform_enqueued_jobs(only: Turbo::Streams::ActionBroadcastJob)
+    expect(page).to have_css("#receipts-list-grid > #{processing_card_selector(receipt)}:first-child")
+    expect(page).to have_css("#receipts-page-header", text: I18n.t("dashboard.count", count: 2))
+    expect(page).to have_css("#receipts_search_summary [data-summary-key='receipts_count'][data-raw-value='2']", visible: :all)
+    expect(find("#toast-stream .notice-surface", text: message).native).to eq(toast.native)
+    expect_browser_console_clean
+  end
+
+  it "検索中に複数の更新が届いても古い一覧へ戻さず検索完了後に一度だけ再取得する" do
+    user = create_system_test_user
+    receipt = create(:receipt, :completed, user:)
+    sign_in_through_browser(user)
+    wait_for_stimulus_controller("search")
+
+    queries = page.evaluate_async_script(<<~JAVASCRIPT, receipt.store_name)
+      const query = arguments[0]
+      const done = arguments[arguments.length - 1]
+      const search = window.Stimulus.controllers.find((candidate) => candidate.identifier === 'search')
+      const originalFetch = window.fetch
+      const queries = []
+      let release
+      const barrier = new Promise((resolve) => { release = resolve })
+      window.fetch = async (url, options) => {
+        if (options?.headers?.['X-Recify-Search']) {
+          queries.push(url.searchParams.get('q'))
+          if (queries.length === 1) await barrier
+        }
+        return originalFetch(url, options)
+      }
+
+      const pending = search.performSearch({ value: query })
+      search.refreshResults()
+      search.refreshResults()
+      release()
+      pending.then(() => done(queries)).finally(() => { window.fetch = originalFetch })
+    JAVASCRIPT
+
+    expect(queries).to eq([ receipt.store_name, receipt.store_name ])
+    expect(page).to have_current_path(receipts_path(q: receipt.store_name))
+    expect(page).to have_css(processing_card_selector(receipt))
+    expect_browser_console_clean
   end
 
   it "revision一致時はDOMを保ち、OCRからAIへの更新時だけカードを置換する" do

@@ -63,6 +63,7 @@
 <div
   id="receipts-results"
   data-controller="receipt-processing-sync"
+  data-action="receipt-processing-sync:refresh-index->search#refreshResults"
   data-receipt-processing-sync-url-value="<%= processing_cards_receipts_path %>"
   data-receipt-processing-sync-interval-value="3000"
   data-receipt-processing-sync-refresh-on-terminal-value="<%= refresh_on_terminal %>">

@@ -124,6 +124,7 @@ export default class extends Controller {
   }
 
   handleBeforeCache () {
+    this.abortCurrentSearch()
     this.close({ animated: false })
     this.hideAllHelp()
     this.removeSearchErrorNotice()
@@ -210,22 +211,10 @@ export default class extends Controller {
     this.hideAllHelp()
   }
 
-  async performSearch (input) {
-    const results = document.getElementById('receipts-results')
-    const pageHeader = document.getElementById('receipts-page-header')
-    const summary = document.getElementById('receipts-summary')
-    const indexControls = document.getElementById('receipt-index-controls')
-    if (!input || !results) return
-
-    const searchSequence = this.searchSequence + 1
-    this.searchSequence = searchSequence
-    this.abortCurrentSearch()
-
-    const abortController = new AbortController()
-    this.searchAbortController = abortController
+  performSearch (input) {
+    if (!input) return
 
     const query = input.value.trim()
-
     const url = new URL(window.location.href)
     if (query) {
       url.searchParams.set('q', query)
@@ -234,8 +223,40 @@ export default class extends Controller {
     }
     url.searchParams.delete('page')
 
+    return this.loadResults(url)
+  }
+
+  refreshResults () {
+    // 入力中の検索を古いURLで取り消さず、完了後にその一覧を一度だけ更新する。
+    if (this.searchAbortController) {
+      this.refreshQueued = true
+      return
+    }
+
+    return this.loadResults(new URL(window.location.href), { background: true })
+  }
+
+  async loadResults (url, { background = false } = {}) {
+    const results = document.getElementById('receipts-results')
+    const pageHeader = document.getElementById('receipts-page-header')
+    const summary = document.getElementById('receipts-summary')
+    const indexControls = document.getElementById('receipt-index-controls')
+    if (!results) return
+
+    const searchSequence = this.searchSequence + 1
+    this.searchSequence = searchSequence
+    this.abortCurrentSearch()
+
+    const abortController = new AbortController()
+    this.searchAbortController = abortController
+
+    const isCurrent = () => this.isLatestSearch(searchSequence, abortController) &&
+      (!background || url.href === window.location.href)
+
     try {
       const response = await fetch(url, {
+        mode: 'same-origin',
+        cache: 'no-store',
         headers: {
           Accept: 'text/html',
           'X-Recify-Search': 'realtime'
@@ -243,24 +264,24 @@ export default class extends Controller {
         signal: abortController.signal
       })
 
-      if (!this.isLatestSearch(searchSequence, abortController)) return
+      if (!isCurrent()) return
 
-      if (response.status === 422) {
-        const message = await this.invalidSearchQueryMessage(response)
-        if (!this.isLatestSearch(searchSequence, abortController)) return
-
-        this.showSearchErrorNotice(message)
+      if (background && response.redirected && new URL(response.url).pathname !== url.pathname) {
+        Turbo.visit(response.url, { action: 'replace' })
         return
       }
 
       if (!response.ok) {
-        this.showSearchErrorNotice()
+        if (!background) {
+          const message = response.status === 422 ? await this.invalidSearchQueryMessage(response) : undefined
+          if (isCurrent()) this.showSearchErrorNotice(message)
+        }
         return
       }
 
       const html = await response.text()
 
-      if (!this.isLatestSearch(searchSequence, abortController)) return
+      if (!isCurrent()) return
 
       const parser = new DOMParser()
       const doc = parser.parseFromString(html, 'text/html')
@@ -270,7 +291,7 @@ export default class extends Controller {
       const newIndexControls = doc.querySelector('#receipt-index-controls')
 
       if (!newResults) {
-        this.showSearchErrorNotice()
+        if (!background) this.showSearchErrorNotice()
         return
       }
 
@@ -293,22 +314,29 @@ export default class extends Controller {
         indexControls.innerHTML = newIndexControls.innerHTML
       }
 
-      window.history.replaceState(window.history.state, '', url)
-      this.removeSearchErrorNotice()
+      if (!background || response.redirected) {
+        window.history.replaceState(window.history.state, '', background ? response.url : url)
+      }
+      if (!background) this.removeSearchErrorNotice()
     } catch (error) {
       if (error.name === 'AbortError') return
-      if (!this.isLatestSearch(searchSequence, abortController)) return
+      if (!isCurrent()) return
 
-      this.showSearchErrorNotice()
+      if (!background) this.showSearchErrorNotice()
       console.error('Search failed:', error)
     } finally {
       if (this.searchAbortController === abortController) {
         this.searchAbortController = null
+        if (this.refreshQueued) {
+          this.refreshQueued = false
+          this.refreshResults()
+        }
       }
     }
   }
 
   abortCurrentSearch () {
+    this.refreshQueued = false
     if (!this.searchAbortController) return
 
     this.searchAbortController.abort()
