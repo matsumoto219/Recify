@@ -1971,7 +1971,7 @@ RSpec.describe Receipt, type: :model do
         )
 
         expect(receipt).to receive(:broadcast_append_later_to).with(
-          [ user, :receipts ],
+          [ user, :receipt_processing_toasts ],
           target: "toast-stream",
           partial: "shared/ui/feedback/toast_notice",
           locals: {
@@ -1994,7 +1994,7 @@ RSpec.describe Receipt, type: :model do
       )
 
       expect(receipt).to receive(:broadcast_append_later_to).with(
-        [ user, :receipts ],
+        [ user, :receipt_processing_toasts ],
         target: "toast-stream",
         partial: "shared/ui/feedback/toast_notice",
         locals: {

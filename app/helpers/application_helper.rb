@@ -22,6 +22,13 @@ module ApplicationHelper
     !dashboard_auth_page?
   end
 
+  def receipt_processing_toast_page?
+    return true if %w[receipts settings notifications contact_requests].include?(controller_path)
+
+    # アカウント・セキュリティ設定の入力エラーは登録コントローラから再表示される。
+    controller_path == "users/registrations" && action_name == "update"
+  end
+
   def confirm_dialog_data(
     message,
     variant: :neutral,

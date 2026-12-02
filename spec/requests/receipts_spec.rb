@@ -206,12 +206,21 @@ RSpec.describe 'Receipts', type: :request do
   end
 
   describe 'GET /receipts' do
+    let(:list_stream_names) do
+      %i[receipts notifications receipt_processing_toasts].map { |name| Turbo::StreamsChannel.signed_stream_name([ user, name ]) }
+    end
+    let(:first_page_stream_name) { Turbo::StreamsChannel.signed_stream_name([ user, :receipts, :index_first_page ]) }
+
     let!(:my_receipt) do
       create(:receipt, user: user, store_name: '自分のレシート', total_amount: 1000, payment_method: 'cash', status: 'completed')
     end
     let!(:other_receipt) do
       other_user = create(:user, email: 'index_other@example.com')
       create(:receipt, user: other_user, store_name: '他人のレシート', total_amount: 999, payment_method: 'cash', status: 'completed')
+    end
+
+    def stream_names(document)
+      document.css('turbo-cable-stream-source').map { |source| source['signed-stream-name'] }
     end
 
     it 'ヘッダーのログアウト導線はJSなしでもDELETE送信できるformを描画する' do
@@ -377,8 +386,8 @@ RSpec.describe 'Receipts', type: :request do
       results = document.at_css('#receipts-results')
 
       aggregate_failures do
-        expect(document.css('turbo-cable-stream-source').size).to eq(3)
-        expect(results.css('turbo-cable-stream-source').size).to eq(1)
+        expect(stream_names(document)).to contain_exactly(*list_stream_names, first_page_stream_name)
+        expect(stream_names(results)).to contain_exactly(first_page_stream_name)
       end
     end
 
@@ -387,7 +396,7 @@ RSpec.describe 'Receipts', type: :request do
 
       document = Nokogiri::HTML(response.body)
 
-      expect(document.css('turbo-cable-stream-source').size).to eq(2)
+      expect(stream_names(document)).to match_array(list_stream_names)
     end
 
     it 'q parameter を検索フォームの値として保持する' do
@@ -1038,7 +1047,7 @@ RSpec.describe 'Receipts', type: :request do
         expect(summary['class'].split).not_to include('hidden')
         expect(page_header_action['class'].split).to include('flex')
         expect(page_header_action['class'].split).not_to include('hidden')
-        expect(document.css('turbo-cable-stream-source').size).to eq(3)
+        expect(stream_names(document)).to contain_exactly(*list_stream_names, first_page_stream_name)
       end
     end
 
@@ -1362,8 +1371,8 @@ RSpec.describe 'Receipts', type: :request do
       per_page_document = Nokogiri::HTML(response.body)
 
       aggregate_failures do
-        expect(sorted_document.css('turbo-cable-stream-source').size).to eq(2)
-        expect(per_page_document.css('turbo-cable-stream-source').size).to eq(2)
+        expect(stream_names(sorted_document)).to match_array(list_stream_names)
+        expect(stream_names(per_page_document)).to match_array(list_stream_names)
       end
     end
 
@@ -1374,7 +1383,7 @@ RSpec.describe 'Receipts', type: :request do
 
       document = Nokogiri::HTML(response.body)
 
-      expect(document.css('turbo-cable-stream-source').size).to eq(2)
+      expect(stream_names(document)).to match_array(list_stream_names)
     end
 
     it 'pagination と End of Archive をリアルタイム検索更新用results内に含める' do
