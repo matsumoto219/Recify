@@ -72,7 +72,6 @@ class ApplicationController < ActionController::Base
   before_action :enforce_maintenance_existing_session!
   before_action :record_security_event_request_detections
   before_action :enforce_legal_reconsent!
-  before_action :prepare_notifications_dropdown, if: :prepare_notifications_dropdown?
 
   rescue_from ActionController::InvalidAuthenticityToken, with: :record_csrf_failure_and_raise
 
@@ -84,7 +83,7 @@ class ApplicationController < ActionController::Base
 
   helper_method :notice_surface_max_visible, :maintenance_notice_enabled?, :maintenance_notice_title, :maintenance_notice_body,
                 :maintenance_mode_login_restricted?, :maintenance_mode_title, :maintenance_mode_body,
-                :public_layout_page?, :public_header_page?
+                :public_layout_page?, :public_header_page?, :notifications_dropdown_items
 
   private
 
@@ -298,16 +297,8 @@ class ApplicationController < ActionController::Base
     SystemSettings.value_for(key, user: current_user).to_s.presence || I18n.t(fallback_key)
   end
 
-  def prepare_notifications_dropdown?
-    request.get? && user_signed_in? && request.format.html?
-  end
-
-  def prepare_notifications_dropdown
-    @notifications_dropdown = notifications_dropdown_items
-  end
-
   def notifications_dropdown_items
-    Notification.preload_known_notifiables(
+    @notifications_dropdown_items ||= Notification.preload_known_notifiables(
       current_user.notifications.recent.limit(Notification::DROPDOWN_LIMIT).to_a
     )
   end
