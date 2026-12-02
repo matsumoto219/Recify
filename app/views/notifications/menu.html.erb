@@ -1,0 +1,4 @@
+<div data-notifications-stream-name="<%= Turbo::StreamsChannel.signed_stream_name([current_user, :notifications]) %>">
+  <%= render "shared/notifications/badge", unread_count: @unread_count %>
+  <%= render "shared/notifications/dropdown_content", notifications: notifications_dropdown_items %>
+</div>

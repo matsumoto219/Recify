@@ -144,6 +144,7 @@ Rails.application.routes.draw do
     end
 
     collection do
+      get :menu
       patch :read_all
     end
   end
