@@ -25,9 +25,8 @@
       <span class="material-symbols-outlined">search</span>
     </button>
     <% if user_signed_in? %>
-      <%= turbo_stream_from [current_user, :notifications] %>
-
-      <div data-controller="notification-dropdown">
+      <div data-controller="notification-dropdown" data-notification-dropdown-url-value="<%= menu_notifications_path %>">
+        <%= turbo_stream_from [current_user, :notifications], data: { notification_dropdown_target: "stream" } %>
         <button type="button"
           class="ui-touch-control relative inline-flex cursor-pointer token-text-muted notification-icon-hover transition-colors"
           aria-label="<%= t("dashboard.header.notifications_label") %>"

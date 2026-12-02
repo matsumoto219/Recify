@@ -348,10 +348,19 @@ RSpec.describe 'Receipts', type: :request do
     end
 
     it '一覧の部分更新では共通通知欄を描画しない' do
-      get receipts_path(q: my_receipt.store_name), headers: { 'X-Recify-Search' => 'realtime' }
+      path = receipts_path(q: my_receipt.store_name)
+      notification_reads = []
+      subscriber = lambda do |_name, _start, _finish, _id, payload|
+        notification_reads << payload[:sql] if payload[:sql].match?(/FROM "notifications"/i)
+      end
+
+      ActiveSupport::Notifications.subscribed(subscriber, 'sql.active_record') do
+        get path, headers: { 'X-Recify-Search' => 'realtime' }
+      end
 
       document = Nokogiri::HTML(response.body)
       aggregate_failures do
+        expect(notification_reads).to be_empty
         expect(response.headers['Cache-Control']).to include('no-store')
         expect(document.at_css('#receipts-results')).to be_present
         expect(document.at_css('#receipts-page-header')).to be_present
@@ -8112,6 +8121,21 @@ RSpec.describe 'Receipts', type: :request do
         expect([ 200, 422 ]).to include(response.status)
         expect(receipt.store_name).to eq('更新前')
         expect(receipt.total_amount).to eq(1400)
+      end
+    end
+
+    it '入力エラー後の編集画面にも本人の通知一覧と未読件数を表示する' do
+      notification = create(:notification, user:, title: '自分の通知')
+      create(:notification, title: '別ユーザーの通知')
+
+      patch_receipt receipt, params: invalid_update_params
+
+      document = Nokogiri::HTML(response.body)
+      titles = document.css('#notifications-dropdown [data-notification-dropdown-item-title]').map(&:text).map(&:strip)
+      aggregate_failures do
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(document.at_css('#notifications_unread_badge').text.strip).to eq('1')
+        expect(titles).to eq([ notification.title ])
       end
     end
 

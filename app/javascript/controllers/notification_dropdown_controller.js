@@ -4,12 +4,16 @@ const CLOSED_CLASSES = ['opacity-0', '-translate-y-2']
 const CLOSE_DURATION_MS = 200
 
 export default class extends Controller {
-  static targets = ['button', 'panel']
+  static targets = ['button', 'panel', 'stream']
+  static values = {
+    url: String
+  }
 
   connect () {
     this.handleOutsideClick = this.handleOutsideClick.bind(this)
     this.handleKeydown = this.handleKeydown.bind(this)
     this.closeBeforeCache = this.closeBeforeCache.bind(this)
+    this.markMenuStale = this.markMenuStale.bind(this)
     this.closeTimer = null
     this.openFrame = null
 
@@ -17,12 +21,21 @@ export default class extends Controller {
     document.addEventListener('pointerdown', this.handleOutsideClick)
     document.addEventListener('keydown', this.handleKeydown)
     document.addEventListener('turbo:before-cache', this.closeBeforeCache)
+    if (this.hasStreamTarget) {
+      this.menuStale = !window.navigator.onLine
+      this.streamObserver = new window.MutationObserver((mutations) => this.handleConnectionChange(mutations))
+      this.streamObserver.observe(this.streamTarget, { attributeFilter: ['connected'], attributeOldValue: true })
+      window.addEventListener('offline', this.markMenuStale)
+    }
   }
 
   disconnect () {
     document.removeEventListener('pointerdown', this.handleOutsideClick)
     document.removeEventListener('keydown', this.handleKeydown)
     document.removeEventListener('turbo:before-cache', this.closeBeforeCache)
+    window.removeEventListener('offline', this.markMenuStale)
+    this.streamObserver?.disconnect()
+    this.menuRequest?.abort()
     this.clearCloseTimer()
     this.cancelOpenFrame()
   }
@@ -104,7 +117,71 @@ export default class extends Controller {
   }
 
   closeBeforeCache () {
+    this.menuRequest?.abort()
     this.close({ animated: false })
+  }
+
+  markMenuStale () {
+    this.menuStale = true
+    this.menuRequest?.abort()
+  }
+
+  handleConnectionChange (mutations) {
+    if (!this.hasStreamTarget) return
+
+    // 初回の購読成立では取り直さない。切断と再接続が同じ通知にまとまる場合も扱う。
+    if (mutations.some(({ oldValue }) => oldValue !== null)) this.markMenuStale()
+    if (!this.menuStale || !this.streamTarget.hasAttribute('connected')) return
+
+    this.menuStale = false
+    this.refreshMenu()
+  }
+
+  async refreshMenu () {
+    const targets = [
+      this.element.querySelector('#notifications_unread_badge'),
+      this.panelElement()?.querySelector('#notifications_dropdown_content')
+    ]
+    if (!this.hasUrlValue || targets.some((target) => !target)) return
+
+    const streamName = this.streamTarget.getAttribute('signed-stream-name')
+    if (!streamName) return
+
+    const request = new AbortController()
+    this.menuRequest = request
+    try {
+      const response = await window.fetch(this.urlValue, {
+        headers: {
+          Accept: 'text/html'
+        },
+        credentials: 'same-origin',
+        mode: 'same-origin',
+        redirect: 'error',
+        cache: 'no-store',
+        signal: request.signal
+      })
+      if (!response.ok || response.redirected || !response.headers.get('content-type')?.startsWith('text/html')) return
+
+      const html = new DOMParser().parseFromString(await response.text(), 'text/html')
+      if (request.signal.aborted || !this.element.isConnected || !this.hasStreamTarget ||
+        this.streamTarget.getAttribute('signed-stream-name') !== streamName) return
+
+      const wrapper = html.body.firstElementChild
+      if (html.body.childElementCount !== 1 || wrapper.dataset.notificationsStreamName !== streamName ||
+        wrapper.childElementCount !== targets.length) return
+
+      const replacements = targets.map((target) => wrapper.querySelector(`:scope > #${target.id}`))
+      if (replacements.some((replacement) => !replacement)) return
+
+      // 取得中にbroadcastや設定変更で置換された表示は、新しい方を維持する。
+      targets.forEach((target, index) => {
+        if (target.isConnected) target.replaceWith(replacements[index])
+      })
+    } catch {
+      // 通信失敗やセッション切替時は、表示中のベルを維持する。
+    } finally {
+      if (this.menuRequest === request) this.menuRequest = null
+    }
   }
 
   isOpen () {

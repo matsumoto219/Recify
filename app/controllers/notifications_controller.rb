@@ -6,6 +6,12 @@ class NotificationsController < ApplicationController
     @unread_count = current_user.notifications.unread.count
   end
 
+  def menu
+    no_store
+    @unread_count = current_user.notifications.unread.count
+    render layout: false
+  end
+
   def read
     notification = current_user.notifications.find_by!(uid: params[:uid])
     notification.mark_as_read!

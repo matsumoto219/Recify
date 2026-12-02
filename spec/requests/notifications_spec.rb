@@ -169,6 +169,41 @@ RSpec.describe 'Notifications', type: :request do
     end
   end
 
+  describe 'GET /notifications/menu' do
+    it '本人の未読総数と既読を含む直近5件だけを返し、通知を既読にしない' do
+      insert_notifications_for(user, count: 7)
+      latest = create(:notification, :read, user:, title: '既読の最新通知')
+      other = create(:notification, title: '他人の通知')
+
+      expect {
+        get menu_notifications_path, params: { user_id: other.user_id }
+      }.not_to change { user.notifications.unread.count }
+
+      document = Nokogiri::HTML.fragment(response.body)
+      titles = document.css('#notifications_dropdown_content [data-notification-dropdown-item-title]').map(&:text).map(&:strip)
+
+      aggregate_failures do
+        expect(response).to have_http_status(:success)
+        expect(response.media_type).to eq('text/html')
+        expect(response.headers['Cache-Control']).to include('no-store')
+        expect(document.at_css('[data-notifications-stream-name]')['data-notifications-stream-name']).to eq(Turbo::StreamsChannel.signed_stream_name([ user, :notifications ]))
+        expect(document.at_css('#notifications_unread_badge').text.strip).to eq('7')
+        expect(titles).to eq([ latest.title, '通知6', '通知5', '通知4', '通知3' ])
+        expect(document.css('header, #flash, #notifications_list, turbo-stream, turbo-cable-stream-source')).to be_empty
+        expect(response.body).not_to include(other.title)
+      end
+    end
+
+    it '未ログインでは通知内容を返さない' do
+      sign_out user
+
+      get menu_notifications_path
+
+      expect(response).to redirect_to(new_user_session_path)
+      expect(response.body).not_to include('notifications_dropdown_content')
+    end
+  end
+
   describe 'GET /notifications' do
     it '通知がない場合は統一されたempty stateを表示する' do
       get notifications_path
