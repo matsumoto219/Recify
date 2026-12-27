@@ -5241,7 +5241,7 @@ RSpec.describe Receipts::Processing::Pipeline do
         expect(receipt.subtotal_amount).to eq(1598)
         expect(receipt.tax_amount).to eq(134)
         expect(receipt.tax_rate).to be_nil
-        expect(receipt.receipt_items.pluck(:tax_rate)).to eq([
+        expect(receipt.receipt_items.order(:position_index).pluck(:tax_rate)).to eq([
           BigDecimal('0.08'),
           BigDecimal('0.08'),
           BigDecimal('0.08'),
